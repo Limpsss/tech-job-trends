@@ -1,0 +1,25 @@
+[project]
+name = "tech-job-trends"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Linus Göransson", email = "linusog@pm.me" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "ipykernel>=7.3.0",
+    "jupyter>=1.1.1",
+    "numpy>=2.2.6",
+    "pandas>=2.3.3",
+]
+
+[project.scripts]
+tech-job-trends = "tech_job_trends:main"
+
+[build-system]
+requires = ["uv_build>=0.13.12,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = []
