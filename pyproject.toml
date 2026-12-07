@@ -1,7 +1,7 @@
 [project]
 name = "tech-job-trends"
 version = "0.1.0"
-description = "Add your description here"
+description = "Tech job trends in Swedish job ads 2006–2026"
 readme = "README.md"
 authors = [
     { name = "Linus Göransson", email = "linusog@pm.me" }

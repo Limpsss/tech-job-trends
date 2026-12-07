@@ -32,7 +32,7 @@ Each step skips files that already exist, so the script can be stopped and rerun
 
 The occupation taxonomy is downloaded to `data/legacy_id.json` on the first run.
 
-See [DATA.md](DATA.md) for per-year statistics and a description of `dataset.parquet`.
+See [DATA.md](DATA.md) for per-year statistics.
 
 ## Code
 
