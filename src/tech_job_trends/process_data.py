@@ -1,13 +1,13 @@
 import json
 from pathlib import Path
 
-import numpy as np
-import pandas as pd
 import pyarrow as pa
-import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
-from tech_job_trends.config import BATCH_SIZE, CLEAN, PROCESSED, RAW, SCHEMA
+from tech_job_trends.cleaning import clean_file
+from tech_job_trends.config import BATCH_SIZE, CLEAN, DATASET, PROCESSED, RAW, SAMPLE, SCHEMA
+from tech_job_trends.mapping import get_field_map
+from tech_job_trends.sampling import merge_files, sample_file
 
 
 def as_dict(value):
@@ -59,71 +59,14 @@ def process_file(input_path: Path, output_path: Path) -> int:
     return total_ads
 
 
-def nonempty(texts: pa.Array) -> np.ndarray:
-    """True where the text is not null, empty or whitespace only"""
-    mask = pc.and_kleene(pc.is_valid(texts), pc.not_equal(pc.utf8_trim_whitespace(texts), ""))
-    return pc.fill_null(mask, False).to_numpy(zero_copy_only=False)
-
-
-def dedup_hash(texts: pa.Array) -> np.ndarray:
-    """64-bit hash of the text lowercased with all whitespace removed,
-    so texts that only differ in case or spacing get the same hash"""
-    texts = pc.utf8_lower(texts)
-    for whitespace in (" ", "\n", "\r", "\t", "\xa0"):
-        texts = pc.replace_substring(texts, whitespace, "")
-    return pd.util.hash_array(texts.to_numpy(zero_copy_only=False))
-
-
-def clean_file(input_path: Path, output_path: Path) -> dict:
-    """Drop ads with an empty headline or description, and duplicate descriptions"""
-    parquet_file = pq.ParquetFile(input_path)
-
-    # Pass 1: small per-row values only (no texts kept in memory)
-    parts = []
-    for row_group in range(parquet_file.num_row_groups):
-        table = parquet_file.read_row_group(
-            row_group, columns=["headline", "description", "publication_date"]
-        )
-        descriptions = table["description"].combine_chunks()
-        parts.append(pd.DataFrame({
-            "date": table["publication_date"].to_pandas(),
-            "nonempty": nonempty(table["headline"].combine_chunks()) & nonempty(descriptions),
-            "hash": dedup_hash(descriptions),
-        }))
-    rows = pd.concat(parts, ignore_index=True)
-    total_ads = len(rows)
-
-    kept = rows[rows["nonempty"]].sort_values("date", kind="stable")
-    num_empty = total_ads - len(kept)
-    kept = kept[~kept["hash"].duplicated()]
-    keep_mask = np.zeros(total_ads, dtype=bool)
-    keep_mask[kept.index.to_numpy()] = True
-
-    # Pass 2: copy the kept rows, row group by row group
-    tmp_path = output_path.with_suffix(".tmp")
-    offset = 0
-    with pq.ParquetWriter(tmp_path, parquet_file.schema_arrow) as writer:
-        for row_group in range(parquet_file.num_row_groups):
-            table = parquet_file.read_row_group(row_group)
-            row_group_mask = keep_mask[offset:offset + table.num_rows]
-            offset += table.num_rows
-            writer.write_table(table.filter(pa.array(row_group_mask)))
-    tmp_path.rename(output_path)
-
-    return {
-        "total": total_ads,
-        "empty": num_empty,
-        "duplicates": total_ads - num_empty - len(kept),
-        "kept": len(kept),
-    }
-
-
 def main() -> None:
     if not RAW.exists():
         print(f"No data can be found in: {RAW}")
         return
     PROCESSED.mkdir(parents=True, exist_ok=True)
     CLEAN.mkdir(parents=True, exist_ok=True)
+    SAMPLE.mkdir(parents=True, exist_ok=True)
+    field_map = get_field_map()
 
     for raw_path in sorted(RAW.glob("*.jsonl")):
         processed_path = PROCESSED / f"{raw_path.stem}.parquet"
@@ -142,6 +85,20 @@ def main() -> None:
             stats = clean_file(processed_path, clean_path)
             print(f"{raw_path.name}: kept {stats['kept']} of {stats['total']} "
                   f"({stats['empty']} empty, {stats['duplicates']} duplicates)")
+
+        sample_path = SAMPLE / f"{raw_path.stem}.parquet"
+        if sample_path.exists():
+            print(f"{raw_path.name}: already sampled, skipping")
+        else:
+            print(f"Sampling {raw_path.name}...")
+            stats = sample_file(clean_path, sample_path, field_map)
+            print(f"{raw_path.name}: {stats['tech']} tech + {stats['other']} other "
+                  f"({stats['unmapped']} of {stats['total']} unmapped, dropped)")
+
+    # Build a merged file for all years
+    sample_paths = sorted(SAMPLE.glob("*.parquet"))
+    total_ads = merge_files(sample_paths, DATASET)
+    print(f"Merged {len(sample_paths)} files into {DATASET.name}: {total_ads} ads")
 
 
 if __name__ == "__main__":
