@@ -4,10 +4,10 @@ from pathlib import Path
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from tech_job_trends.cleaning import clean_file
 from tech_job_trends.config import BATCH_SIZE, CLEAN, DATASET, PROCESSED, RAW, SAMPLE, SCHEMA
-from tech_job_trends.mapping import get_field_map
-from tech_job_trends.sampling import merge_files, sample_file
+from tech_job_trends.data.cleaning import clean_file
+from tech_job_trends.data.mapping import get_field_map
+from tech_job_trends.data.sampling import merge_files, sample_file
 
 
 def as_dict(value):
@@ -96,6 +96,7 @@ def main() -> None:
                   f"({stats['unmapped']} of {stats['total']} unmapped, dropped)")
 
     # Build a merged file for all years
+    print("Merging all files...")
     sample_paths = sorted(SAMPLE.glob("*.parquet"))
     total_ads = merge_files(sample_paths, DATASET)
     print(f"Merged {len(sample_paths)} files into {DATASET.name}: {total_ads} ads")

@@ -18,7 +18,7 @@ Download the JobTech historical job ads (regular, not the enriched ones in `beri
 ## Build the dataset
 
 ```
-uv run python -m tech_job_trends.process_data
+uv run process_data
 ```
 
 Each step skips files that already exist, so the script can be stopped and rerun.
@@ -33,8 +33,3 @@ Each step skips files that already exist, so the script can be stopped and rerun
 The occupation taxonomy is downloaded to `data/legacy_id.json` on the first run.
 
 See [DATA.md](DATA.md) for per-year statistics.
-
-## Code
-
-- `src/tech_job_trends/` – pipeline (`process_data`, `cleaning`, `mapping`, `sampling`) and settings (`config.py`)
-- `notebooks/` – exploration

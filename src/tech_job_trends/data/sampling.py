@@ -3,8 +3,8 @@ from pathlib import Path
 import numpy as np
 import pyarrow.parquet as pq
 
-from tech_job_trends.cleaning import write_rows
 from tech_job_trends.config import SEED, TECH_FIELD
+from tech_job_trends.data.cleaning import write_rows
 
 
 def sample_file(input_path: Path, output_path: Path, field_map: dict[str, str]) -> dict:
