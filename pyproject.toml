@@ -11,14 +11,16 @@ dependencies = [
     "ipykernel>=7.3.0",
     "jupyter>=1.1.1",
     "matplotlib>=3.11.2",
+    "nltk>=3.10.4",
     "numpy>=2.2.6",
     "pandas>=2.3.3",
     "pyarrow>=26.0.1",
     "requests>=2.34.2",
+    "scikit-learn>=1.9.1",
 ]
 
 [project.scripts]
-tech-job-trends = "tech_job_trends:main"
+process_data = "tech_job_trends.data.process_data:main"
 
 [build-system]
 requires = ["uv_build>=0.13.12,<0.14.0"]
