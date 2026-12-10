@@ -9,6 +9,7 @@ PROCESSED = DATA / "processed"  # all ads, one parquet per raw file
 CLEAN = DATA / "clean"  # empty ads removed + deduplicated, one parquet per raw file
 SAMPLE = DATA / "sample"  # all Data/IT ads + equally many random other ads, per raw file
 DATASET = DATA / "dataset.parquet"  # all sample files merged into one
+GENERATED = ROOT / "generated" # generated model experiment results
 BATCH_SIZE = 50000
 SEED = 42
 TECH_FIELD = "Data/IT"
