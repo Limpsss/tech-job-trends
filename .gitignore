@@ -11,5 +11,7 @@ wheels/
 
 # Data
 /data/
-
 /generated
+
+# Personal notes
+notes.txt
