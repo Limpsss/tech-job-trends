@@ -58,36 +58,14 @@ def clean_file(input_path: Path, output_path: Path) -> dict:
     }
 
 
-def write_rows(
-    parquet_file: pq.ParquetFile,
-    keep_mask: np.ndarray,
-    output_path: Path,
-    extra_columns: dict[str, np.ndarray] | None = None,
-) -> None:
-    """Copy the rows where keep_mask is True to output_path, one row group at a time.
-    extra_columns: new columns with one value per row of the input file."""
-    # Convert each extra column once, so it gets the same type in every row group
-    # (an all-null column would otherwise get type null instead of string)
-    extra_arrays = {}
-    for name, values in (extra_columns or {}).items():
-        array = pa.array(values, from_pandas=True)  # NaN -> null
-        if pa.types.is_null(array.type):
-            array = array.cast(pa.string())
-        extra_arrays[name] = array
-
-    schema = parquet_file.schema_arrow
-    for name, array in extra_arrays.items():
-        schema = schema.append(pa.field(name, array.type))
-
+def write_rows(parquet_file: pq.ParquetFile, keep_mask: np.ndarray, output_path: Path) -> None:
+    """Copy the rows where keep_mask is True to output_path, one row group at a time"""
     tmp_path = output_path.with_suffix(".tmp")
     offset = 0
-    with pq.ParquetWriter(tmp_path, schema) as writer:
+    with pq.ParquetWriter(tmp_path, parquet_file.schema_arrow) as writer:
         for row_group in range(parquet_file.num_row_groups):
             table = parquet_file.read_row_group(row_group)
             num_rows = table.num_rows
-            for name, array in extra_arrays.items():
-                table = table.append_column(name, array.slice(offset, num_rows))
-            table = table.filter(pa.array(keep_mask[offset:offset + num_rows]))
+            writer.write_table(table.filter(pa.array(keep_mask[offset:offset + num_rows])))
             offset += num_rows
-            writer.write_table(table)
     tmp_path.rename(output_path)

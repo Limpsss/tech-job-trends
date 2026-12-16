@@ -1,14 +1,16 @@
 from pathlib import Path
 
 import numpy as np
+import pyarrow as pa
 import pyarrow.parquet as pq
 
-from tech_job_trends.config import SEED, TECH_FIELD
-from tech_job_trends.data.cleaning import write_rows
+from tech_job_trends.config import SCHEMA, SEED, TECH_FIELD
+
+DATASET_SCHEMA = SCHEMA.append(pa.field("field", pa.string())).append(pa.field("is_tech", pa.bool_()))
 
 
-def sample_file(input_path: Path, output_path: Path, field_map: dict[str, str]) -> dict:
-    """Keep all Data/IT ads plus an equally large random sample of other ads."""
+def sample_file(input_path: Path, field_map: dict[str, str]) -> tuple[pa.Table, dict]:
+    """Return all Data/IT ads plus an equally large random sample of other ads, and the counts"""
     parquet_file = pq.ParquetFile(input_path)
 
     # Pass 1: only the occupation columns, to decide which rows to keep
@@ -26,11 +28,22 @@ def sample_file(input_path: Path, output_path: Path, field_map: dict[str, str]) 
     keep_mask[tech_rows] = True
     keep_mask[sampled_rows] = True
 
-    # Pass 2: copy the kept rows with the new columns
-    write_rows(parquet_file, keep_mask, output_path,
-               extra_columns={"field": field.to_numpy(dtype=object), "is_tech": is_tech})
+    # Pass 2: read the kept rows, one row group at a time so only they stay in memory
+    parts = []
+    offset = 0
+    for row_group in range(parquet_file.num_row_groups):
+        part = parquet_file.read_row_group(row_group)
+        num_rows = part.num_rows
+        parts.append(part.filter(pa.array(keep_mask[offset:offset + num_rows])))
+        offset += num_rows
 
-    return {
+    kept_field = field.to_numpy(dtype=object)[keep_mask]
+    sample = (
+        pa.concat_tables(parts)
+        .append_column("field", pa.array(kept_field, type=pa.string(), from_pandas=True))
+        .append_column("is_tech", pa.array(is_tech[keep_mask]))
+    )
+    return sample, {
         "total": len(table),
         "unmapped": int((~has_field).sum()),
         "tech": len(tech_rows),
@@ -38,13 +51,17 @@ def sample_file(input_path: Path, output_path: Path, field_map: dict[str, str]) 
     }
 
 
-def merge_files(input_paths: list[Path], output_path: Path) -> int:
+def build_dataset(input_paths: list[Path], output_path: Path, field_map: dict[str, str]) -> int:
+    """Sample each cleaned file and write all samples to one file"""
     tmp_path = output_path.with_suffix(".tmp")
     total_ads = 0
-    with pq.ParquetWriter(tmp_path, pq.read_schema(input_paths[0])) as writer:
+    with pq.ParquetWriter(tmp_path, DATASET_SCHEMA) as writer:
         for path in input_paths:
-            table = pq.read_table(path)
-            writer.write_table(table)
-            total_ads += table.num_rows
+            print(f"Sampling {path.name}...")
+            sample, stats = sample_file(path, field_map)
+            writer.write_table(sample)
+            total_ads += sample.num_rows
+            print(f"{path.name}: {stats['tech']} tech + {stats['other']} other "
+                  f"({stats['unmapped']} of {stats['total']} unmapped, dropped)")
     tmp_path.rename(output_path)
     return total_ads

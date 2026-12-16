@@ -4,10 +4,10 @@ from pathlib import Path
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from tech_job_trends.config import BATCH_SIZE, CLEAN, DATASET, PROCESSED, RAW, SAMPLE, SCHEMA
+from tech_job_trends.config import BATCH_SIZE, CLEAN, DATASET, PROCESSED, RAW, SCHEMA
 from tech_job_trends.data.cleaning import clean_file
 from tech_job_trends.data.mapping import get_field_map
-from tech_job_trends.data.sampling import merge_files, sample_file
+from tech_job_trends.data.sampling import build_dataset
 
 
 def as_dict(value):
@@ -65,8 +65,6 @@ def main() -> None:
         return
     PROCESSED.mkdir(parents=True, exist_ok=True)
     CLEAN.mkdir(parents=True, exist_ok=True)
-    SAMPLE.mkdir(parents=True, exist_ok=True)
-    field_map = get_field_map()
 
     for raw_path in sorted(RAW.glob("*.jsonl")):
         processed_path = PROCESSED / f"{raw_path.stem}.parquet"
@@ -86,20 +84,10 @@ def main() -> None:
             print(f"{raw_path.name}: kept {stats['kept']} of {stats['total']} "
                   f"({stats['empty']} empty, {stats['duplicates']} duplicates)")
 
-        sample_path = SAMPLE / f"{raw_path.stem}.parquet"
-        if sample_path.exists():
-            print(f"{raw_path.name}: already sampled, skipping")
-        else:
-            print(f"Sampling {raw_path.name}...")
-            stats = sample_file(clean_path, sample_path, field_map)
-            print(f"{raw_path.name}: {stats['tech']} tech + {stats['other']} other "
-                  f"({stats['unmapped']} of {stats['total']} unmapped, dropped)")
-
-    # Build a merged file for all years
-    print("Merging all files...")
-    sample_paths = sorted(SAMPLE.glob("*.parquet"))
-    total_ads = merge_files(sample_paths, DATASET)
-    print(f"Merged {len(sample_paths)} files into {DATASET.name}: {total_ads} ads")
+    # Sample each year and write everything to one file
+    clean_paths = sorted(CLEAN.glob("*.parquet"))
+    total_ads = build_dataset(clean_paths, DATASET, get_field_map())
+    print(f"Wrote {len(clean_paths)} samples to {DATASET.name}: {total_ads} ads")
 
 
 if __name__ == "__main__":

@@ -27,8 +27,7 @@ Each step skips files that already exist, so the script can be stopped and rerun
 |---|---|---|
 | Process | `data/processed/` | Raw JSON → parquet, keeps the needed fields |
 | Clean | `data/clean/` | Drops empty ads and duplicate descriptions |
-| Sample | `data/sample/` | All Data/IT ads + equally many random other ads, per year |
-| Merge | `data/dataset.parquet` | All samples in one file (~1M ads) |
+| Sample | `data/dataset.parquet` | All Data/IT ads + equally many random other ads, per year, in one file (~1M ads) |
 
 The occupation taxonomy is downloaded to `data/legacy_id.json` on the first run.
 
